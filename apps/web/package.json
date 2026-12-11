@@ -1,0 +1,52 @@
+{
+  "name": "@osp/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open Social Protocol reference web client (replaceable frontend)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build && node --experimental-vm-modules scripts/smoke-dist.mjs",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist",
+    "smoke": "node --experimental-vm-modules scripts/smoke-dist.mjs"
+  },
+  "dependencies": {
+    "@metamask/connect-evm": "2.1.1",
+    "@osp/proto": "0.1.0",
+    "@osp/sdk": "0.1.0",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-placeholder": "^3.35.1",
+    "@tiptap/extension-table": "^3.35.1",
+    "@tiptap/extension-task-item": "^3.35.1",
+    "@tiptap/extension-task-list": "^3.35.1",
+    "@tiptap/markdown": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "fflate": "0.8.2",
+    "idb-keyval": "^6.2.0",
+    "koilib": "^9.4.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "pdfjs-dist": "5.4.394",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.0.0",
+    "remark-gfm": "^4.0.1",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/mdast": "^4.0.4",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^26.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.0"
+  }
+}

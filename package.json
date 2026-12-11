@@ -1,0 +1,36 @@
+{
+  "name": "opensocial-online",
+  "version": "0.17.4",
+  "private": true,
+  "description": "Open Social frontend for opensocial.online, built on Open Social Protocol.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/therexdev/opensocial.online.git"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "packages/proto",
+    "packages/sdk",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs packages/proto packages/sdk apps/web",
+    "build:web": "node scripts/build.mjs packages/proto packages/sdk apps/web",
+    "dev": "node scripts/dev.mjs",
+    "preview": "npm run preview --workspace @osp/web",
+    "test": "node scripts/test.mjs",
+    "test:web": "npm test --workspace @osp/web",
+    "typecheck": "node scripts/workspaces.mjs typecheck",
+    "clean": "node scripts/workspaces.mjs clean",
+    "smoke": "npm run smoke --workspace @osp/web",
+    "package": "python3 scripts/package-comment-threads.py releases"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

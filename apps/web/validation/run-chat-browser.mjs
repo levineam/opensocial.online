@@ -1,0 +1,127 @@
+// Optional browser validation; not part of the production web entry.
+const {chromium}=await import(process.env.OSP_PLAYWRIGHT_MODULE??'playwright');
+const chromiumRuntime=process.env.OSP_CHROMIUM_MODULE?(await import(process.env.OSP_CHROMIUM_MODULE)).default:undefined;
+import {writeFile,readFile,mkdir,mkdtemp} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {join,extname,dirname,resolve} from 'node:path';
+const repo=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
+const out=process.env.OSP_CHAT_BROWSER_OUTPUT?resolve(process.env.OSP_CHAT_BROWSER_OUTPUT):await mkdtemp(join(tmpdir(),'osp-chat-browser-'));await mkdir(out,{recursive:true});
+const require=createRequire(repo+'/package.json'),{build}=await import(require.resolve('vite')),react=(await import(require.resolve('@vitejs/plugin-react'))).default;
+const bundle=join(out,'harness');
+await build({configFile:false,root:repo+'/apps/web',plugins:[react()],build:{outDir:bundle,emptyOutDir:true,rollupOptions:{input:repo+'/apps/web/validation/chat.html'}}});
+const relay=spawn(process.execPath,['--import','tsx','scripts/chat-browser-fixture.ts'],{cwd:repo,stdio:['ignore','pipe','pipe']});
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.json':'application/json','.png':'image/png','.svg':'image/svg+xml'};
+const web=createServer(async(req,res)=>{let file=join(bundle,new URL(req.url,'http://127.0.0.1').pathname);if(!extname(file))file=join(bundle,'validation/chat.html');try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[extname(file)]??'application/octet-stream'});res.end(data);}catch{res.writeHead(404);res.end();}});await new Promise(r=>web.listen(3840,'127.0.0.1',r));
+relay.stderr.on('data',s=>console.error(String(s)));
+for(let i=0;i<100;i++){if(await fetch('http://127.0.0.1:3840/validation/chat.html').then(r=>r.ok).catch(()=>false)&&await fetch('http://127.0.0.1:3841/healthz').then(r=>r.ok).catch(()=>false))break;await new Promise(r=>setTimeout(r,100));}
+const errors=[],checks=[];
+const browser=await chromium.launch({headless:true,...(chromiumRuntime?{executablePath:await chromiumRuntime.executablePath(),args:chromiumRuntime.args}:process.env.OSP_CHROMIUM_EXECUTABLE?{executablePath:process.env.OSP_CHROMIUM_EXECUTABLE}:{})});
+const contexts=await Promise.all([0,1].map(()=>browser.newContext({viewport:{width:1500,height:950},serviceWorkers:'block',reducedMotion:'reduce'}))),pages=await Promise.all(contexts.map(c=>c.newPage()));
+const [a,b]=pages;for(const page of pages){page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));}
+async function check(name,work){await work();checks.push(name);console.log('PASS',name);}
+try{
+  await Promise.all(pages.map((p,i)=>p.goto(`http://127.0.0.1:3840/validation/chat.html?who=${i}`)));
+  await Promise.all(pages.map(p=>p.waitForFunction(()=>window.chat?.snapshot.ready,{},{timeout:30000})));
+  await check('two independent browsers initialize messaging automatically',async()=>assert.equal(await a.evaluate(()=>window.chat.snapshot.ready),true));
+  await check('desktop inbox offers current Chats without the retired screen',async()=>{assert.equal(await a.locator('.chat-inbox-footer').innerText(),'Private conversations');assert.equal(await a.locator('a[href*="/legacy"]').count(),0);});
+  await check('all eleven colors apply immediately and keep the chat service running',async()=>{
+    await a.evaluate(()=>window.originalChat=window.chat);
+    await a.locator('.sidebar').getByRole('link',{name:'Settings',exact:true}).click();
+    await a.getByRole('radio').first().waitFor({state:'attached'});assert.equal(await a.getByRole('radio').count(),11);
+    for(const color of ['green','blue','indigo','purple','rose','coral','amber','olive','slate','white','black']){
+      await a.locator(`.appearance-choice:has(input[value="${color}"])`).click();
+      assert.equal(await a.evaluate(()=>document.documentElement.dataset.appearance),color);
+      assert(await a.evaluate(()=>window.chat===window.originalChat));
+      if(['green','blue','rose','white','black'].includes(color))await a.screenshot({animations:'disabled',path:out+`/appearance-${color}-desktop.png`});
+    }
+  });
+  await check('native keyboard controls, cross-tab changes and reload retain the chosen color',async()=>{
+    await a.locator('input[value="white"]').focus();await a.keyboard.press('ArrowRight');
+    assert.equal(await a.evaluate(()=>document.documentElement.dataset.appearance),'black');
+    const tab=await contexts[0].newPage();await tab.goto('http://127.0.0.1:3840/validation/chat.html?who=0');
+    await tab.waitForFunction(()=>document.documentElement.dataset.appearance==='black');
+    await a.locator('.appearance-choice:has(input[value="blue"])').click();await tab.waitForFunction(()=>document.documentElement.dataset.appearance==='blue');
+    await a.locator('.appearance-choice:has(input[value="black"])').click();await tab.close();
+    await a.setViewportSize({width:390,height:844});await a.screenshot({animations:'disabled',path:out+'/appearance-black-mobile.png',fullPage:true});
+    assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await a.reload();await a.waitForFunction(()=>window.chat?.snapshot.ready);
+    assert.equal(await a.evaluate(()=>document.documentElement.dataset.appearance),'black');
+    assert.equal(await b.evaluate(()=>document.documentElement.dataset.appearance),'green');
+    await a.setViewportSize({width:1500,height:950});
+  });
+  const peer=await b.evaluate(()=>window.chat.me.account);
+  await a.getByRole('button',{name:'New message or group'}).click();await a.getByRole('combobox',{name:'Find a person'}).fill('Jordan');await a.getByRole('option').first().click();
+  await a.getByRole('textbox',{name:'Message',exact:true}).waitFor();await a.getByRole('textbox',{name:'Message',exact:true}).fill('Hello Jordan. The new messages are ready to try.');await a.getByRole('button',{name:'Send message',exact:true}).click();
+  await b.locator('.chat-list-item').filter({hasText:'Maya'}).click();
+  await check('first DM delivered and decrypted without recipient approval',async()=>await b.locator('.chat-message-text').filter({hasText:'Hello Jordan'}).waitFor());
+  await b.getByRole('textbox',{name:'Message',exact:true}).fill('Looks good! Let’s get the group together.');await b.getByRole('button',{name:'Send message',exact:true}).click();
+  await check('encrypted reply delivered to other browser',async()=>await a.locator('.chat-message-text').filter({hasText:'Looks good'}).waitFor());
+  await a.getByRole('button',{name:/Actions for message from Jordan/}).click();await a.getByRole('menuitem',{name:'React ❤️'}).click();
+  await check('reactions arrive live',async()=>await b.locator('.chat-reactions').filter({hasText:'❤️'}).waitFor());
+  await b.getByRole('button',{name:/Actions for message from Maya/}).click();await b.getByRole('menuitem',{name:'Reply',exact:true}).click();
+  await b.getByRole('textbox',{name:'Message',exact:true}).fill('Replying to your first message.');await b.getByRole('button',{name:'Send message',exact:true}).click();
+  await check('quoted replies preserve the original message',async()=>await a.locator('.chat-message').filter({hasText:'Replying to your first message.'}).locator('.chat-reply-quote').waitFor());
+  const reply=b.locator('.chat-message').filter({hasText:'Replying to your first message.'});await reply.getByRole('button',{name:/Actions for message/}).click();await b.getByRole('menuitem',{name:'Edit',exact:true}).click();
+  await b.getByRole('textbox',{name:'Message',exact:true}).fill('Updated reply, with the original quote.');await b.getByRole('button',{name:'Save edit',exact:true}).click();
+  await check('edits arrive without losing reply context',async()=>{await a.locator('.chat-message-text').filter({hasText:'Updated reply, with the original quote.'}).waitFor();assert(await a.locator('.chat-message').filter({hasText:'Updated reply, with the original quote.'}).locator('.chat-reply-quote').isVisible());});
+  await a.locator('.chat-composer input[type=file]').setInputFiles({name:'private-pixel.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=','base64')});
+  await a.locator('.chat-attachment-drafts').filter({hasText:'private-pixel.png'}).waitFor();await a.getByRole('textbox',{name:'Message',exact:true}).fill('A small private image.');await a.getByRole('button',{name:'Send message',exact:true}).click();
+  await check('encrypted attachment uploads and renders in the other browser',async()=>{await b.locator('.chat-message-text').filter({hasText:'A small private image.'}).waitFor();await b.waitForFunction(()=>[...document.querySelectorAll('.chat-message img')].some(img=>img.alt==='private-pixel.png'&&img.complete&&img.naturalWidth===1));});
+  await contexts[0].setOffline(true);await a.getByRole('textbox',{name:'Message',exact:true}).fill('This message survives a connection loss.');await a.getByRole('button',{name:'Send message',exact:true}).click();
+  await check('offline send appears immediately and remains queued',async()=>{await a.getByRole('region',{name:'Conversation',exact:true}).locator('.chat-message-text').filter({hasText:'This message survives a connection loss.'}).waitFor();await a.waitForFunction(()=>window.chat.snapshot.pending>0);});
+  await contexts[0].setOffline(false);
+  await check('reconnecting delivers the queued message exactly once',async()=>{await b.locator('.chat-message-text').filter({hasText:'This message survives a connection loss.'}).waitFor({timeout:45000});assert.equal(await b.locator('.chat-message-text').filter({hasText:'This message survives a connection loss.'}).count(),1);});
+  await a.getByRole('textbox',{name:'Message',exact:true}).fill('A draft kept across reload.');
+  let saved=false;for(let i=0;i<50;i++){saved=await a.evaluate(async()=>{const p=new URLSearchParams(location.search),g=window.chat.snapshot.groups.find(g=>g.id===p.get('group')),d=await window.chat.loadDraft(g.id,g.channels[0].id);return d?.text==='A draft kept across reload.';});if(saved)break;await new Promise(r=>setTimeout(r,100));}assert(saved,'Draft persisted before reload');
+  await a.reload();await a.waitForFunction(()=>window.chat?.snapshot.ready,{},{timeout:30000});
+  await check('browser reload restores draft and decrypted history',async()=>{await a.waitForFunction(()=>document.querySelector('textarea[aria-label="Message"]')?.value==='A draft kept across reload.');await a.locator('.chat-message-text').filter({hasText:'This message survives a connection loss.'}).waitFor();});
+  await check('attachments wait for authentication after reload',async()=>await a.waitForFunction(()=>[...document.querySelectorAll('.chat-message img')].some(img=>img.alt==='private-pixel.png'&&img.complete&&img.naturalWidth===1)));
+  await a.getByRole('textbox',{name:'Message',exact:true}).fill('');
+  await a.getByRole('button',{name:'New message or group'}).click();await a.getByRole('button',{name:'New group chat'}).click();
+  await a.getByPlaceholder('A place for your people').fill('Open Social Builders');await a.getByRole('button',{name:'Members',exact:true}).click();await a.getByRole('combobox',{name:'Find a person'}).fill('Jordan');await a.getByRole('option').first().click();await a.getByRole('button',{name:'Create group',exact:true}).click();
+  await a.waitForFunction(()=>window.chat.snapshot.groups.some(g=>g.name==='Open Social Builders'&&!g.pending));
+  await check('new group starts directly in its single General channel',async()=>{await a.locator('.chat-room-header').filter({hasText:'Open Social Builders'}).waitFor();await a.getByRole('textbox',{name:'Message',exact:true}).waitFor();assert.equal(await a.locator('.chat-topics').count(),0);});
+  await a.getByRole('textbox',{name:'Message',exact:true}).fill('Welcome in! This is our space to build what comes next.');await a.getByRole('button',{name:'Send message',exact:true}).click();
+  await b.locator('.chat-list-item').filter({hasText:'Open Social Builders'}).click();await b.locator('.chat-message-text').filter({hasText:'Welcome in!'}).waitFor();
+  await a.getByRole('button',{name:'Conversation information'}).click();await a.getByRole('button',{name:'Group, members & tags'}).click();await a.getByRole('button',{name:'Tags',exact:true}).click();await a.getByLabel('New member tag').fill('These Guys');await a.getByRole('button',{name:'Add tag',exact:true}).click();
+  await a.getByRole('button',{name:'Members',exact:true}).click();await a.locator('.chat-member').filter({hasText:'Maya Chen'}).getByRole('button',{name:'These Guys',exact:true}).click();
+  await a.getByRole('button',{name:'Save group',exact:true}).click();await a.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.tags.length===1&&!window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.pending);
+  await a.getByRole('button',{name:'Conversation information'}).click();await a.getByRole('button',{name:'Add a channel',exact:true}).first().click();await a.getByRole('textbox',{name:'Channel name'}).fill('Design studio');
+  const view=a.locator('.chat-rule').filter({hasText:'View channel & history'});await view.getByRole('button').click();await view.getByLabel('All group members').uncheck();await view.getByLabel('These Guys').check();await a.getByRole('button',{name:'Save channel',exact:true}).click();
+  await a.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.channels.length===2&&!window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.pending);
+  await a.getByRole('button',{name:'Close information'}).click();
+  await check('second channel reveals group channel list',async()=>await a.locator('.chat-topics').waitFor());
+  await check('tag-restricted channel is absent for the other member',async()=>{await b.evaluate(()=>window.chat.sync());assert.equal(await b.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.some(c=>c.name==='Design studio')),false);});
+  await a.locator('.chat-topic-row').filter({hasText:'General'}).click();await a.getByRole('button',{name:'Conversation information'}).click();await a.getByRole('button',{name:'Add a channel',exact:true}).first().click();await a.getByRole('textbox',{name:'Channel name'}).fill('Announcements');await a.getByRole('button',{name:'Save channel',exact:true}).click();
+  await a.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.channels.length===3&&!window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.pending);
+  await a.getByRole('button',{name:'Group, members & tags'}).click();await a.getByRole('button',{name:'Channels',exact:true}).click();
+  await a.getByRole('button',{name:'Move Announcements up',exact:true}).click();await a.getByRole('button',{name:'Move Announcements up',exact:true}).click();
+  await a.screenshot({animations:'disabled',path:out+'/channel-order-desktop.png'});await a.setViewportSize({width:390,height:844});await a.screenshot({animations:'disabled',path:out+'/channel-order-mobile.png'});
+  assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await a.getByRole('button',{name:'Save group',exact:true}).click();await a.setViewportSize({width:1500,height:950});
+  await check('saved channel order reaches other members while restricted channels stay hidden',async()=>{
+    await a.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.channels[0].name==='Announcements'&&!window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.pending);
+    await b.waitForFunction(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders')?.channels[0].name==='Announcements');
+    assert.deepEqual(await a.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.map(c=>c.name)),['Announcements','General','Design studio']);
+    assert.deepEqual(await b.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.map(c=>c.name)),['Announcements','General']);
+    await a.reload();await a.waitForFunction(()=>window.chat?.snapshot.ready);assert.deepEqual(await a.evaluate(()=>window.chat.snapshot.groups.find(g=>g.name==='Open Social Builders').channels.map(c=>c.name)),['Announcements','General','Design studio']);
+  });
+  await a.locator('.chat-topic-row').filter({hasText:'General'}).click();
+  await b.locator('.chat-topic-row').filter({hasText:'General'}).click();
+  await a.getByRole('textbox',{name:'Message',exact:true}).fill('Channel ordering saved, and this conversation keeps going.');await a.getByRole('button',{name:'Send message',exact:true}).click();
+  await check('existing history and live delivery survive channel reordering',async()=>{await b.locator('.chat-message-text').filter({hasText:'Channel ordering saved'}).waitFor();await a.locator('.chat-message-text').filter({hasText:'Welcome in!'}).waitFor();});
+  await a.locator('.chat-topic-row').filter({hasText:'General'}).click();await a.screenshot({animations:'disabled',path:out+'/chat-desktop.png'});
+  await a.setViewportSize({width:390,height:844});await a.screenshot({animations:'disabled',path:out+'/chat-mobile-conversation.png'});
+  await check('mobile composer fits above viewport edge',async()=>{const r=await a.locator('.chat-composer').boundingBox();assert(r&&r.y>=0&&r.y+r.height<=844);assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));});
+  await a.getByRole('button',{name:'Back to conversations'}).click();await a.locator('.chat-topics').waitFor();await a.screenshot({animations:'disabled',path:out+'/chat-mobile-channels.png'});
+  await check('mobile group opens channel list and private channel remains selectable',async()=>assert(await a.locator('.chat-topic-row').filter({hasText:'Design studio'}).isVisible()));
+  await a.getByRole('button',{name:'All conversations',exact:true}).click();await a.screenshot({animations:'disabled',path:out+'/chat-mobile-inbox.png'});
+  await check('mobile inbox fits without horizontal overflow or an Earlier chats link',async()=>{assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await a.locator('.chat-inbox-footer').innerText(),'Private conversations');assert.equal(await a.locator('a[href*="/legacy"]').count(),0);});
+  await check('no uncaught browser exceptions',async()=>assert.deepEqual(errors,[]));
+  await writeFile(out+'/chat-browser-results.json',JSON.stringify({checks,errors},null,2));console.log(`Browser validation artifacts: ${out}`);
+}catch(e){console.error(e.stack);for(let i=0;i<pages.length;i++)await pages[i].screenshot({animations:'disabled',path:out+`/chat-failure-${i}.png`});await writeFile(out+'/chat-browser-failure.json',JSON.stringify({error:e.message,checks,errors,snapshots:await Promise.all(pages.map(p=>p.evaluate(()=>window.chat?.snapshot).catch(()=>null)))},null,2));process.exitCode=1;}finally{await browser.close();relay.kill();web.close();}

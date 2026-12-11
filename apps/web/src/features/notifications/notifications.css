@@ -1,0 +1,33 @@
+.notifications-page { gap: 1rem; }
+.activity-list { display: grid; gap: .8rem; list-style: none; padding: 0; margin: 0; min-width: 0; }
+.activity-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 1rem; padding: 1.25rem; border: 1px solid var(--border); border-radius: 22px; background: var(--surface); box-shadow: 0 3px 14px color-mix(in srgb, var(--text) 3%, transparent); }
+.activity-card-new { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent), 0 3px 14px color-mix(in srgb, var(--text) 3%, transparent); }
+.activity-card:focus-within { border-color: var(--accent); }
+.activity-avatar { display: block; width: 48px; height: 48px; position: relative; color: inherit; text-decoration: none; }
+.activity-avatar > .avatar { width: 48px; height: 48px; font-size: 1rem; border: 1px solid var(--border); }
+.activity-type-icon { display: grid; place-items: center; width: 23px; height: 23px; position: absolute; bottom: -4px; right: -5px; border: 2px solid var(--surface); border-radius: 9px; background: var(--accent); color: var(--accent-text); }
+.activity-card-content { min-width: 0; }
+.activity-card-top { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; margin-bottom: .45rem; }
+.activity-card-label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.activity-kind { font-size: .875rem; line-height: 1.5; font-weight: 650; color: var(--muted); }
+.activity-new { display: inline-flex; align-items: center; border-radius: 999px; padding: .05rem .45rem; font-size: .875rem; line-height: 1.5; font-weight: 650; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.activity-time { font-size: .875rem; line-height: 1.5; color: var(--muted); white-space: nowrap; }
+.activity-description { margin: 0; font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.activity-amount { color: var(--accent); font-weight: 750; white-space: nowrap; }
+.activity-loading, .activity-empty { padding: 2rem 1.5rem; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); }
+.activity-empty { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.activity-empty-icon { display: grid; place-items: center; width: 70px; height: 70px; margin-bottom: 1rem; border-radius: 24px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--accent); }
+.activity-empty h2 { margin: 0; font-size: 1.25rem; }
+.activity-empty p { max-width: 30rem; margin: .5rem 0 0; color: var(--muted); font-size: 1rem; line-height: 1.6; }
+@media (max-width: 600px) {
+  .activity-card { grid-template-columns: 42px minmax(0, 1fr); gap: .8rem; padding: 1rem; border-radius: 20px; }
+  .activity-avatar, .activity-avatar > .avatar { width: 42px; height: 42px; }
+  .activity-time { font-size: .875rem; }
+}
+.activity-card-link { color: var(--text); text-decoration: none; transition: border-color .15s ease, background .15s ease; }
+.activity-card-link:hover { border-color: var(--accent); }
+.activity-card-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.activity-actor { font-weight: 700; }
+.activity-empty .btn { margin-top: 1rem; }
+.friends-page .list-item:target { border-radius: 16px; outline: 2px solid var(--accent); outline-offset: 4px; scroll-margin-block: 7rem; }
+@media (prefers-reduced-motion: reduce) { .activity-card-link { transition: none; } }

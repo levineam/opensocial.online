@@ -1,0 +1,20 @@
+{
+  "frontendRelease": "comment-threads-0.17.4",
+  "sourceRepository": "https://github.com/therexdev/Open-Social-Protocol",
+  "sourceBranch": "codex/compact-comment-threads",
+  "sourceCommit": "5767e9fcd9b0d119e53dd14cc1de6bd237080f1b",
+  "archive": "OpenSocial-Mainnet-Comment-Threads-0.17.4.zip",
+  "archiveSha256": "6f880ee572eafe396a93c5941e5cd0917f1f0239539c8dbcd44d637d6fa06416",
+  "sourceDirectories": [
+    "apps/web",
+    "packages/sdk",
+    "packages/proto"
+  ],
+  "packagedSiteDirectory": "site",
+  "notes": "Frontend source and its local SDK/schema dependencies were copied from the source commit. The site directory contains the original release archive entries unchanged. Root tooling is scoped to these three workspaces.",
+  "buildAdaptations": [
+    "The proto generator resolves its two imported Koinos/Google schemas from packages/proto/proto-deps instead of packages/contracts/proto-deps; those schema files are copied unchanged from the same source commit.",
+    "Root tooling and workspace configuration include only the frontend and its SDK/schema dependencies, and root build/development commands default to mainnet.",
+    "The browser plugin version is retained in frontend-local browser-plugin.json instead of importing the extension workspace package.json. The version is unchanged."
+  ]
+}

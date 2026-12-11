@@ -1,0 +1,85 @@
+{
+  "network": "harbinger",
+  "chainId": "EiAIKVvm6-V2qmsmUvPJy09vCCLbtn9lHFpwrJbcTIEWRQ==",
+  "rpc": [
+    "https://testnet.koinosfoundation.org/jsonrpc"
+  ],
+  "protocolVersion": 1,
+  "deployedAt": "2026-11-05T02:24:58.080Z",
+  "deployer": "19C9kF7uBC2a3kWY5iXF4zpWhzahGCmeJd",
+  "contracts": {
+    "identity": {
+      "address": "1JgvtKNBKCxT3D1xb8mmUJLCBpZnHqC3Rr",
+      "txId": "0x12207b81a5083e2fb12d1b40bd320c3a63f05f7af038d3ad3665cc072bd2d9c056d3",
+      "block": "8683357",
+      "wasmSha256": "5ba1c92a8ff9e36a6e605b2858888cedd1fec9fdd1f7e35d01ad37565e09f073",
+      "abiSha256": "97f3143b7f100861c4f37e912287fa23d86019e30a3cfeeec3f46ba406fdca7c",
+      "rcUsed": "92978176"
+    },
+    "relationships": {
+      "address": "1Cc3Ra42NQ8Fz1n4Hw1f2jNsAZ3n7sg3Ur",
+      "txId": "0x1220fb0f22a28c2d362a07c823b60dd9229f5b7817ac1407a6366915a0928cf0088a",
+      "block": "8683361",
+      "wasmSha256": "e34bb3688ed9ca1a083152ceef1a1657c4820c9fc2f2620320f4288001e7e2f5",
+      "abiSha256": "d8dfbd337684eb431c3a8c4678f18a9de3ca821d105fcf5db8edf227f7067927",
+      "rcUsed": "87300960"
+    },
+    "publications": {
+      "address": "1P2bThgYcJgj4MCC5AVrcXq5DDj9CRWruU",
+      "txId": "0x122083234ba3255e41105e7d8c7f0669119a4ff0075c48a2a7ff171aff8037903072",
+      "block": "9807105",
+      "wasmSha256": "88fcdffca796ee78b148edc2367936cc7593c686344cde4083b990323af68ff3",
+      "abiSha256": "bea3b79f8f74484ed199c595cf51f9b4e12652783cac97c3df3d106458b95e5d",
+      "rcUsed": "297620948"
+    },
+    "communities": {
+      "address": "19qUJT9fPk44Qay4vP8itfdgHkXHyG21vk",
+      "txId": "0x122064b90eb23d9159c8f43242e019328f08e8febd2a79ac76605db7205973ad4add",
+      "block": "8683368",
+      "wasmSha256": "fecc3476327dd7b1bf02357d17224de8e3ece4ff810a0a37f76dea8853664e31",
+      "abiSha256": "21bfad9ae4bf5b268b33d9af679681840064f5aa45c8219a4c31354e1ea76d23",
+      "rcUsed": "82370952"
+    },
+    "sponsorship": {
+      "address": "17aX6cmC3J1YtcM1DJXwD3e98PvhRhavjU",
+      "txId": "0x122054f6a4db98739003d685a2e9acb8247c3b4b7618740758b6584c63e657869998",
+      "block": "9774961",
+      "wasmSha256": "d4ba04240672cc28e67d9a3c9590f4b3066e1c2a0fd89334060889f2888f77b0",
+      "abiSha256": "095cad71f8c2483b5978823d40793849da69dd21324f9b628d63788a332d0725",
+      "rcUsed": "77650007"
+    },
+    "registry": {
+      "address": "1ALYxykwWdueLqSgU78PaZvhTH18z2BnTF",
+      "txId": "0x1220742634da03c3b5fcf4310d4599a11ecda44e5a769f84f1c906cb0a338676e31d",
+      "block": "8683372",
+      "wasmSha256": "acb95e55619f857159d2fd0d152e0e1ceda4ee9e50406c349d9c8d0b6a8d193a",
+      "abiSha256": "267e2c14468c340070934f1b53795f64365b1ecb6c658aa9965c7dab6a8794f8",
+      "rcUsed": "74433680"
+    },
+    "messaging": {
+      "address": "1AmU2JeuGFSg1oKaLUBJ9M3n5hwxrXGdQa",
+      "txId": "0x1220722fe1ef4be54844329db219ba2b92377ffceacfab6be9336140edfb8ef91512",
+      "block": "8747968",
+      "wasmSha256": "4b40a7ff8d32970f35e1cc9f1f762755905352b534b5236847dba3f83f522dd2",
+      "abiSha256": "bc8c5cbe5eda8c249a076e49b2f61780152535610d5f7b0c7315c6be2e9f09bf",
+      "rcUsed": "264398043"
+    },
+    "token": {
+      "address": "1GxCaDA9kq6kKHtUxUEBs6boF1s5gX76fS",
+      "txId": "0x1220b9449865fdd079a17ee96e130ce5111a8f8d780b671bf5b02a44e0c54f8ee671",
+      "block": "9808140",
+      "wasmSha256": "119ef4bf6285ec372e514a3d92f7ebf523c3542e63974994c26122f063d823b2",
+      "abiSha256": "f64103eb4e807266751f62f996c1d64c816fe303ee3076e35bb7f1175e8ebe55",
+      "rcUsed": "185850766"
+    }
+  },
+  "startHeight": "8668232",
+  "registryAdmin": "19C9kF7uBC2a3kWY5iXF4zpWhzahGCmeJd",
+  "upgradeDelayMs": "86400000",
+  "indexers": [
+    "https://social-api.usekoinos.com"
+  ],
+  "sponsors": [
+    "https://social-sponsor.usekoinos.com"
+  ]
+}
