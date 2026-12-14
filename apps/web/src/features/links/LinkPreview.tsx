@@ -82,11 +82,13 @@ export function useLinkPreview(text: string, hasMedia: boolean, initial?: LinkMe
   const url = select(candidates);
   const ref = githubPullRequest(url);
   const isPullRequest = !!ref || isGitHubPullRequestLink(url);
-  // The saved preview and the link it was saved for, kept apart from session fetches and dismissals.
-  const [saved, setSaved] = useState(() => ({
-    value: initial,
-    url: options?.initialText === undefined ? url : select(linkCandidates(options.initialText)),
-  }));
+  // The saved preview (bound against the text it was saved with by its own kind) and the link selected
+  // for that text, kept apart from session fetches and dismissals.
+  const savedState = (next: LinkMetadata | null | undefined, sourceCandidates: LinkCandidate[]) => ({
+    value: next === null ? null : next ? bindMetadata(next, sourceCandidates) : undefined,
+    url: select(sourceCandidates),
+  });
+  const [saved, setSaved] = useState(() => savedState(initial, options?.initialText === undefined ? candidates : linkCandidates(options.initialText)));
   const [dismissed, setDismissed] = useState<string | undefined>(initial === null ? saved.url : undefined);
   const [value, setValue] = useState<LinkMetadata | undefined>(initial ?? undefined);
   const [loading, setLoading] = useState(false);
@@ -100,19 +102,19 @@ export function useLinkPreview(text: string, hasMedia: boolean, initial?: LinkMe
   const fallback = url && ref ? { url, title: `${ref.owner}/${ref.repo} #${ref.number}`, siteName: "GitHub", description: "" } : undefined;
   const preview = !visible ? undefined : showGitHub ? current ?? fallback : isPullRequest ? undefined : current;
 
-  // When disabled, keep only a saved null or saved valid metadata for the same link.
+  // When disabled, keep a saved null only for the same selected link, and saved metadata only while it
+  // still binds to the current text by its own kind (an ordinary card stays valid while its link is still
+  // the first link, even if a later PR link would now be preferred).
   const kept = () => {
-    if (!url || saved.url !== url) return;
-    if (saved.value === null) return null;
-    const metadata = hasMedia || !saved.value ? undefined : bindMetadata(saved.value, candidates);
-    return metadata?.url === url ? metadata : undefined;
+    if (saved.value === null) return url && saved.url === url ? null : undefined;
+    return hasMedia || !saved.value ? undefined : bindMetadata(saved.value, candidates);
   };
 
   const restore = (next: LinkMetadata | null | undefined, savedText = text) => {
-    const savedUrl = select(linkCandidates(savedText));
+    const nextSaved = savedState(next, linkCandidates(savedText));
     setValue(next ?? undefined);
-    setDismissed(next === null ? savedUrl : undefined);
-    setSaved({ value: next, url: savedUrl });
+    setDismissed(next === null ? nextSaved.url : undefined);
+    setSaved(nextSaved);
   };
 
   useEffect(() => {

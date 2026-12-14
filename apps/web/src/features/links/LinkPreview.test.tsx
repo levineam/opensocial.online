@@ -201,6 +201,34 @@ it("keeps a saved private preview only for its original source and never fetches
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+it("keeps saved ordinary metadata on a private edit even when a later PR link is present", async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
+  const source = `Read ${value.url} then ${canonicalPr}`;
+  const options = { enabled: false, initialText: source };
+  const m = mountPr(source, value, options);
+  await m.render(source, value, options);
+  expect(m.stored()).toEqual(value);
+  expect(host!.querySelector("a")).toBeNull();
+  expect(host!.querySelector("img")).toBeNull();
+  await m.render(`${source} again`, value, options);
+  expect(m.stored()).toEqual(value);
+  // Changing the first ordinary link drops the saved metadata.
+  await m.render(`Read https://different.example/ then ${canonicalPr}`, value, options);
+  expect(m.stored()).toBeUndefined();
+  // Restoring the original text brings it back, then removing the first link drops it.
+  await m.render(source, value, options);
+  expect(m.stored()).toEqual(value);
+  await m.render(`Read ${canonicalPr}`, value, options);
+  expect(m.stored()).toBeUndefined();
+  expect(host!.querySelector("a")).toBeNull();
+  expect(host!.querySelector("img")).toBeNull();
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(host!.querySelector("a")).toBeNull();
+  expect(host!.querySelector("img")).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it("does not carry session-loaded GitHub details into private mode and resumes when re-enabled", async () => {
   const fetcher = vi.fn().mockResolvedValue(Response.json(prResponse)); vi.stubGlobal("fetch", fetcher);
   const m = mountPr(prUrl);
