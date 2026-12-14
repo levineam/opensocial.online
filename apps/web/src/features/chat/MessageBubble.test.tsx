@@ -65,3 +65,33 @@ it("does not also swipe-reply after a held slide selects a reaction", async () =
   await act(async () => { touch("touchmove", 244, 385); vi.advanceTimersByTime(17); touch("touchend", 244, 385); });
   expect(send).toHaveBeenCalledOnce(); expect(reply).not.toHaveBeenCalled();
 });
+
+it("renders only the saved PR snapshot for recipients and drops dismissed, edited, or deleted cards", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const url = "https://github.com/example/build/pull/18";
+  const snapshot = { url, title: "Saved chat pull request", siteName: "GitHub", description: "",
+    githubPr: { state: "merged" as const, author: "builder", changedFiles: 2 },
+    image: "https://image.example.test/tracker" };
+  const saved = { ...message, text: `See https://example.test/context before ${url}?tab=files#notes`, linkPreview: snapshot };
+  try {
+    await act(async () => root.render(view(saved)));
+    const preview = box.querySelector(".chat-pr-preview");
+    expect(preview?.textContent).toContain("Saved chat pull request");
+    expect(preview?.textContent).toContain("Shared snapshot");
+    expect(preview?.querySelector("a")?.getAttribute("href")).toBe(url);
+    expect(preview?.querySelector("img, button")).toBeNull();
+    await act(async () => root.render(view({ ...saved, text: `https://example.test/context,${url};` })));
+    expect(box.querySelector(".chat-pr-preview")?.querySelector("a")?.getAttribute("href")).toBe(url);
+    for (const changed of [
+      { ...saved, linkPreview: null },
+      { ...saved, text: `${url}8`, edited: true },
+      { ...saved, deleted: true },
+      { ...saved, linkPreview: { ...snapshot, url: "https://example.test/context" } },
+    ]) {
+      await act(async () => root.render(view(changed)));
+      expect(box.querySelector(".social-link-preview")).toBeNull();
+    }
+    expect(request).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
