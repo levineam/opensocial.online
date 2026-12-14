@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServices } from "../../api/services";
 import { Icon } from "../../components/Icon";
 import { fetchPublicPullRequest, githubPullRequest, isGitHubPullRequestLink, pullRequestDetails, pullRequestTitle, type PullRequestDetails } from "./githubPullRequest";
+import { linkCandidates, type LinkCandidate } from "./linkCandidates";
 import "./links.css";
 
 export interface LinkMetadata {
@@ -23,29 +24,30 @@ function httpUrl(value: unknown): string | undefined {
   } catch { return; }
 }
 
-function cleanLink(value: string | undefined) {
-  return httpUrl(value?.replace(/[),.!?:;]+$/, ""));
+// Only loose text URLs lose trailing prose punctuation; Markdown destinations are explicit.
+function selectLink([first]: LinkCandidate[]): string | undefined {
+  return first && httpUrl(first.loose ? first.url.replace(/[),.!?:;]+$/, "") : first.url);
 }
 
 export function firstLink(text: string): string | undefined {
-  return cleanLink(text.match(/https?:\/\/[^\s<>\]"']+/i)?.[0]);
+  return selectLink(linkCandidates(text));
 }
 
-function firstGitHubLink(text: string): string | undefined {
-  for (const [match] of text.matchAll(/https?:\/\/[^\s<>\]"']+/gi)) {
+function selectGitHubLink(candidates: LinkCandidate[]): string | undefined {
+  for (const { url, loose } of candidates) {
     // Trim closing Markdown delimiters as well as prose punctuation.
-    const url = githubPullRequest(match.replace(/[),.!?:;*_~`]+$/, ""))?.url;
-    if (url) return url;
+    const pr = githubPullRequest(loose ? url.replace(/[),.!?:;*_~`]+$/, "") : url)?.url;
+    if (pr) return pr;
   }
 }
 
-export function linkMetadata(raw: unknown, text: string): LinkMetadata | undefined {
+function bindMetadata(raw: unknown, candidates: LinkCandidate[]): LinkMetadata | undefined {
   try {
     const value = typeof raw === "string" ? JSON.parse(raw) : raw as LinkMetadata | null;
     const url = httpUrl(value?.url);
     if (!url || typeof value.title !== "string" || !value.title) return;
     const pr = githubPullRequest(url);
-    if (pr ? pr.url !== firstGitHubLink(text) : isGitHubPullRequestLink(url) || url !== firstLink(text)) return;
+    if (pr ? pr.url !== selectGitHubLink(candidates) : isGitHubPullRequestLink(url) || url !== selectLink(candidates)) return;
     if (pr) {
       const details = pullRequestDetails(value.githubPr);
       return {
@@ -64,16 +66,28 @@ export function linkMetadata(raw: unknown, text: string): LinkMetadata | undefin
   } catch { return; }
 }
 
+export function linkMetadata(raw: unknown, text: string): LinkMetadata | undefined {
+  return bindMetadata(raw, linkCandidates(text));
+}
+
 export function useLinkPreview(text: string, hasMedia: boolean, initial?: LinkMetadata | null, options?: {
   enabled?: boolean;
   githubPr?: boolean;
+  /** Text that `initial` was saved with, when the starting text differs (for example a draft). */
+  initialText?: string;
 }) {
   const { resolved } = useServices();
-  const previewUrl = (source: string) => (options?.githubPr ? firstGitHubLink(source) : undefined) ?? firstLink(source);
-  const url = previewUrl(text);
+  const select = (candidates: LinkCandidate[]) => (options?.githubPr ? selectGitHubLink(candidates) : undefined) ?? selectLink(candidates);
+  const candidates = useMemo(() => linkCandidates(text), [text]);
+  const url = select(candidates);
   const ref = githubPullRequest(url);
   const isPullRequest = !!ref || isGitHubPullRequestLink(url);
-  const [dismissed, setDismissed] = useState<string | undefined>(initial === null ? url : undefined);
+  // The saved preview and the link it was saved for, kept apart from session fetches and dismissals.
+  const [saved, setSaved] = useState(() => ({
+    value: initial,
+    url: options?.initialText === undefined ? url : select(linkCandidates(options.initialText)),
+  }));
+  const [dismissed, setDismissed] = useState<string | undefined>(initial === null ? saved.url : undefined);
   const [value, setValue] = useState<LinkMetadata | undefined>(initial ?? undefined);
   const [loading, setLoading] = useState(false);
   const [githubLoading, setGithubLoading] = useState<string>();
@@ -82,13 +96,23 @@ export function useLinkPreview(text: string, hasMedia: boolean, initial?: LinkMe
   const enabled = options?.enabled !== false;
   const visible = enabled && !hasMedia && url !== dismissed;
   const showGitHub = visible && !!ref && options?.githubPr === true;
-  const current = value?.url === url ? linkMetadata(value, text) : undefined;
+  const current = value?.url === url ? bindMetadata(value, candidates) : undefined;
   const fallback = url && ref ? { url, title: `${ref.owner}/${ref.repo} #${ref.number}`, siteName: "GitHub", description: "" } : undefined;
   const preview = !visible ? undefined : showGitHub ? current ?? fallback : isPullRequest ? undefined : current;
 
-  const restore = (saved: LinkMetadata | null | undefined, savedText = text) => {
-    setValue(saved ?? undefined);
-    setDismissed(saved === null ? previewUrl(savedText) : undefined);
+  // When disabled, keep only a saved null or saved valid metadata for the same link.
+  const kept = () => {
+    if (!url || saved.url !== url) return;
+    if (saved.value === null) return null;
+    const metadata = hasMedia || !saved.value ? undefined : bindMetadata(saved.value, candidates);
+    return metadata?.url === url ? metadata : undefined;
+  };
+
+  const restore = (next: LinkMetadata | null | undefined, savedText = text) => {
+    const savedUrl = select(linkCandidates(savedText));
+    setValue(next ?? undefined);
+    setDismissed(next === null ? savedUrl : undefined);
+    setSaved({ value: next, url: savedUrl });
   };
 
   useEffect(() => {
@@ -137,7 +161,7 @@ export function useLinkPreview(text: string, hasMedia: boolean, initial?: LinkMe
 
   return {
     restore, preview,
-    stored: enabled && url && url === dismissed ? null : preview,
+    stored: !enabled ? kept() : url && url === dismissed ? null : preview,
     loading: visible && (isPullRequest ? githubLoading === url : loading),
     dismiss: () => setDismissed(url),
     github: showGitHub && !current?.githubPr ? {

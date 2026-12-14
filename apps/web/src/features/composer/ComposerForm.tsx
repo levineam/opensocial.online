@@ -91,8 +91,13 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const [media, setMedia] = useState<MediaAttachment[]>(draft?.media?.map(m => ({ ...m, contentHash: bytesOf(m.contentHash) })) ?? edit?.media ?? []);
   const encrypted = audience !== AUDIENCE.EVERYONE;
   const publicPreview = !encrypted && !groupAudience && !collectionId && !replyGuard && !draft?.replyGuard;
-  const link = useLinkPreview(text, media.length > 0, draft?.linkPreview !== undefined ? draft.linkPreview : edit?.linkPreview,
-    { enabled: publicPreview, githubPr: true });
+  const savedPreview = draft?.linkPreview !== undefined ? draft.linkPreview : edit?.linkPreview;
+  // The saved preview belongs to the text it was saved with, which is the draft's when the draft carries one.
+  const savedSource = draft?.linkPreview !== undefined ? draft.text : edit?.linkPreview !== undefined ? edit.text : undefined;
+  const link = useLinkPreview(text, media.length > 0, savedPreview,
+    { enabled: publicPreview && !pollEnabled, githubPr: true, initialText: savedSource });
+  // Polls never carry a preview; the hook stays mounted so it resumes if the poll is switched off.
+  const storedPreview = pollEnabled ? undefined : link.stored;
   const [recordingKind, setRecordingKind] = useState<ClipKind | undefined>(initialMode === "post" ? undefined : initialMode);
   const [capturing, setCapturing] = useState(false);
   const [attaching, setAttaching] = useState(false);
@@ -119,11 +124,11 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
   const maxAttachments = replyTo || editingPost && !edit?.mediaItems?.length && !draft?.edit?.mediaItems?.length || galleryOnly ? LIMITS.maxMediaRefs : LIMITS.maxCollectionItems;
   const bytes = useMemo(() => {
     try {
-      return estimateEnvelopeBytes(buildContent({ text, media: media.length > 1 && !replyTo && !galleryOnly ? [] : media, linkPreview: link.stored, createdAt: Date.now() }), encrypted);
+      return estimateEnvelopeBytes(buildContent({ text, media: media.length > 1 && !replyTo && !galleryOnly ? [] : media, linkPreview: storedPreview, createdAt: Date.now() }), encrypted);
     } catch {
       return Number.POSITIVE_INFINITY;
     }
-  }, [text, media, encrypted, link.stored]);
+  }, [text, media, encrypted, storedPreview, replyTo, galleryOnly]);
   const hosted = !!protocol && usesExternalMedia(protocol);
   const photoUnits = hosted ? 0 : media.reduce((sum, m) => sum + (m.archiveBytes && m.url.startsWith("osp-photo://") ? photoCost(m.size) : 0) + (m.videoPoster?.archiveBytes ? photoCost(m.videoPoster.size) : 0), 0);
   const voiceUnits = hosted ? 0 : media.filter(m => m.archiveBytes && m.url.startsWith("osp-clip://") && m.mime.startsWith("audio/")).reduce((sum, m) => sum + voiceStorageUnits(m.size), 0);
@@ -239,7 +244,7 @@ export function ComposerForm({ draft, quote: initialQuote, onClose, replyTo, rep
       const record: DraftRecord = draft
         ? { ...draft, text, audience, mediaUrls: media.map((m) => m.url), updatedAt: Date.now() }
         : newDraft(account, { text, audience, mediaUrls: media.map((m) => m.url), ...(replyTo && { replyTo }), ...(edit && { edit: { postId: edit.postId, previousVersion: edit.previousVersion, versionNumber: edit.versionNumber } }) });
-      record.linkPreview = link.stored;
+      record.linkPreview = storedPreview;
       record.quote = quote;
       record.selectedAccounts = selected;
       record.replyGuard = draft?.replyGuard ?? replyGuard;

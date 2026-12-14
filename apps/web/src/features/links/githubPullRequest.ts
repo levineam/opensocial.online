@@ -13,9 +13,24 @@ export type PullRequestDetails = {
   changedFiles?: number;
 };
 
-/** Keep PR-shaped links out of the automatic generic preview path, even if unsupported. */
+/** Keep PR-shaped links out of the automatic generic preview path, even if unsupported:
+ * www and trailing-dot hosts, ports, encoded paths and malformed escapes all match. */
 export function isGitHubPullRequestLink(value: string | undefined): boolean {
-  return !!value && /^https?:\/\/github\.com(?::\d+)?\/[^/?#]+\/[^/?#]+\/pull(?:[/?#]|$)/i.test(value);
+  if (!value) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return /^https?:\/\/(?:[^/?#@]*@)?(?:www\.)?github\.com\.?(?:[:/?#\\]|$)/i.test(value);
+  }
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || !/^(?:www\.)?github\.com\.?$/i.test(url.hostname)) return false;
+  if (/%(?![0-9A-Fa-f]{2})/.test(url.pathname)) {
+    return true; // malformed percent escape: path can't be classified, fail closed
+  }
+
+  // Decode the valid escapes so percent-encoded pull paths are recognized.
+  const path = url.pathname.replace(/%([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  return /^\/+[^/]+\/+[^/]+\/+pull(?:\/|$)/i.test(path);
 }
 
 export function githubPullRequest(value: string | undefined): PullRequestRef | undefined {

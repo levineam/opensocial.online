@@ -145,3 +145,72 @@ it("keeps formatted and long GitHub PR URLs off the generic lookup path", async 
   expect(host.querySelector("a")).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+const pr43 = "https://github.com/example/repo/pull/43";
+const mountPr = (text: string, saved?: any, options: any = {}) => {
+  let latest: ReturnType<typeof useLinkPreview>;
+  function Composer(props: { text: string; saved?: any; options?: any }) {
+    latest = useLinkPreview(props.text, false, props.saved, { githubPr: true, ...props.options });
+    return latest.preview ? <LinkPreview value={latest.preview} github={latest.github} onClose={latest.dismiss}/> : null;
+  }
+  host = document.createElement("div"); root = createRoot(host);
+  const render = (next: string, nextSaved = saved, nextOptions = options) => act(async () => root!.render(<Composer text={next} saved={nextSaved} options={nextOptions}/>));
+  const restore = (savedValue: any, savedText?: string) => act(async () => latest.restore(savedValue, savedText));
+  return { render, restore, stored: () => latest.stored };
+};
+
+it("selects the Markdown destination, not its label, and ignores code spans and fences", async () => {
+  const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
+  const m = mountPr("");
+  for (const text of [
+    `[PR #42](${pr43})`, `[PR #42][ref]\n\n[ref]: ${pr43}`, `*[PR #42](${pr43})* ~~done~~, and later.`,
+    `\`${canonicalPr}\` then ${pr43}`, `\`\`\`\n${canonicalPr}\n\`\`\`\n${pr43}`,
+  ]) {
+    await m.render(text);
+    expect(host!.querySelector("a")?.href).toBe(pr43);
+  }
+  await m.render(`\`${canonicalPr}\``);
+  expect(host!.querySelector("a")).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("keeps a saved private preview only for its original source and never fetches or proxies images", async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
+  const source = "Read https://example.com/article now";
+  const m = mountPr(source, value, { enabled: false, initialText: source });
+  await m.render(source);
+  expect(m.stored()).toEqual(value);
+  expect(host!.querySelector("img")).toBeNull();
+  await m.render(`${source} again`, value, { enabled: false, initialText: source });
+  expect(m.stored()).toEqual(value);
+  await m.render("Read https://different.example/ now", value, { enabled: false, initialText: source });
+  expect(m.stored()).toBeUndefined();
+  await m.render("No link", value, { enabled: false, initialText: source });
+  expect(m.stored()).toBeUndefined();
+  // The initial value only seeds state on mount; later saved drafts go through restore().
+  await m.render(source, value, { enabled: false, initialText: source });
+  expect(m.stored()).toEqual(value);
+  await m.restore(null, source);
+  expect(m.stored()).toBeNull();
+  await act(async () => root!.unmount());
+  const fresh = mountPr(source, null, { enabled: false, initialText: source });
+  await fresh.render(source, null, { enabled: false, initialText: source });
+  expect(fresh.stored()).toBeNull();
+  await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("does not carry session-loaded GitHub details into private mode and resumes when re-enabled", async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json(prResponse)); vi.stubGlobal("fetch", fetcher);
+  const m = mountPr(prUrl);
+  await m.render(prUrl);
+  await act(async () => host!.querySelector<HTMLButtonElement>(".github-pr-load button")!.click());
+  expect(m.stored()).toMatchObject({ githubPr: { state: "merged" } });
+  await m.render(prUrl, undefined, { enabled: false });
+  expect(m.stored()).toBeUndefined();
+  expect(host!.querySelector("a")).toBeNull();
+  await m.render(prUrl, undefined, { enabled: true });
+  expect(host!.querySelector("a")?.href).toBe(canonicalPr);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
