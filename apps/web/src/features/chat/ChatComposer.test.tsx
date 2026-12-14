@@ -219,6 +219,46 @@ it("retains the URL card when GitHub can't validate a public response", async ()
   expect(card()?.textContent).not.toContain(firstDetails.title);
 });
 
+it("picks the Markdown destination over its label, skips code, and sends the loaded destination snapshot", async () => {
+  vi.useFakeTimers();
+  const request = vi.fn().mockImplementation(async () => githubResponse(19));
+  vi.stubGlobal("fetch", request);
+  const { send } = await renderChat();
+  for (const text of [`[PR 18](${pullTwo})`, `[PR 18][ref]\n\n[ref]: ${pullTwo}`, `*[PR 18](${pullTwo})* ~~done~~.`, `\`${pull}\` then ${pullTwo}`, `\`\`\`\n${pull}\n\`\`\`\n${pullTwo}`]) {
+    await typeMessage(text);
+    expect(cardUrl()).toBe(pullTwo);
+  }
+  await typeMessage(`\`${pull}\``);
+  expect(card()).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(request).not.toHaveBeenCalled();
+  const text = `[PR 18](${pullTwo})`;
+  await typeMessage(text);
+  await loadDetails();
+  expect(request.mock.calls[0]![0]).toBe("https://api.github.com/repos/example/build/pulls/19");
+  await sendMessage();
+  expect(send.mock.calls[0]![2].content).toMatchObject({ text, linkPreview: { url: pullTwo } });
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it("makes no hidden requests for decoy, unsupported or malformed GitHub PR URLs", async () => {
+  vi.useFakeTimers();
+  const request = vi.fn().mockImplementation(async () => new Response('{"title":"Ordinary page","url":"https://example.test/ordinary"}'));
+  vi.stubGlobal("fetch", request);
+  await renderChat();
+  for (const decoy of [
+    "https://www.github.com/example/build/pull/18", "https://github.com./example/build/pull/18", "https://github.com/example/build/%70ull/18",
+    "https://github.com/example/build/pull/18%2", "https://github.com/example/build/pull/%E0%A4%A", "https://github.com/example/build/pu%zzll/18",
+  ]) {
+    await typeMessage(decoy);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(request, decoy).not.toHaveBeenCalled();
+  }
+  await typeMessage("https://github.com/example/build/issues/18");
+  await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+  expect(request).toHaveBeenCalledOnce();
+});
+
 it("detects a PR attached by punctuation to an ordinary URL without automatic previews", async () => {
   vi.useFakeTimers();
   const request = vi.fn();

@@ -95,3 +95,30 @@ it("renders only the saved PR snapshot for recipients and drops dismissed, edite
     expect(request).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("validates a saved PR snapshot against the Markdown destination and ignores code, without requests or images", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const first = "https://github.com/example/build/pull/18", second = "https://github.com/example/build/pull/19";
+  const snapshot = (url: string) => ({ url, title: `Saved ${url.slice(-2)}`, siteName: "GitHub", description: "",
+    githubPr: { state: "open" as const, author: "builder" }, image: "https://image.example.test/tracker" });
+  const shown = () => box.querySelector(".chat-pr-preview")?.querySelector("a")?.getAttribute("href");
+  try {
+    const labelled = { ...message, text: `[PR 18](${second}) and *more*, ~~done~~.` };
+    // A stale snapshot for the label's number must fail closed.
+    await act(async () => root.render(view({ ...labelled, linkPreview: snapshot(first) })));
+    expect(box.querySelector(".social-link-preview, .chat-pr-preview")).toBeNull();
+    await act(async () => root.render(view({ ...labelled, linkPreview: snapshot(second) })));
+    expect(shown()).toBe(second);
+    await act(async () => root.render(view({ ...message, text: `[PR 18][ref]\n\n[ref]: ${second}`, linkPreview: snapshot(second) })));
+    expect(shown()).toBe(second);
+    await act(async () => root.render(view({ ...message, text: `\`${first}\` then ${second}`, linkPreview: snapshot(second) })));
+    expect(shown()).toBe(second);
+    for (const text of [`\`${first}\``, `\`\`\`\n${first}\n\`\`\``]) {
+      await act(async () => root.render(view({ ...message, text, linkPreview: snapshot(first) })));
+      expect(box.querySelector(".chat-pr-preview")).toBeNull();
+    }
+    expect(box.querySelector("img")).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

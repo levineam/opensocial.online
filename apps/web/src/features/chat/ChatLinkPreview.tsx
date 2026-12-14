@@ -1,32 +1,31 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatContent } from "@osp/sdk";
 import { Icon } from "../../components/Icon";
 import { LinkPreview, StoredLinkPreview, useLinkPreview } from "../links/LinkPreview";
 import { fetchPublicPullRequest, githubPullRequest, isGitHubPullRequestLink, pullRequestDetails, pullRequestTitle, type PullRequestDetails } from "../links/githubPullRequest";
+import { linkCandidates } from "../links/linkCandidates";
 
 type PullRequest = NonNullable<ReturnType<typeof githubPullRequest>>;
 type Snapshot = NonNullable<ChatContent["linkPreview"]>;
 
-function chatPullRequest(text: string) {
-  // Select the first supported PR anywhere in the message. Never send a PR-shaped
-  // URL to the generic link preview service, including unsupported GitHub forms.
-  let suppressGeneric = false;
+// URL tokens split where another URL starts directly, minus closing punctuation.
+function urlTokens(text: string) {
   const starts = Array.from(text.matchAll(/https?:\/\//gi), match => match.index);
-  for (const [index, start] of starts.entries()) {
+  return starts.flatMap((start, index) => {
     const token = /^[^\s<>\]"']+/.exec(text.slice(start, starts[index + 1]))?.[0];
-    if (!token) continue;
-    const url = token.replace(/[),.!?:;*_~`]+$/, "");
-    const ref = githubPullRequest(url);
-    if (ref) return { ref, suppressGeneric: true };
-    try {
-      const parsed = new URL(url);
-      const github = /^(?:www\.)?github\.com\.?$/i.test(parsed.hostname);
-      if (isGitHubPullRequestLink(url) || (github && /^\/[^/]+\/[^/]+\/pull(?:\/|$)/i.test(decodeURIComponent(parsed.pathname)))) {
-        suppressGeneric = true;
-      }
-    } catch { /* Malformed URLs cannot be previewed. */ }
-  }
-  return { ref: undefined, suppressGeneric };
+    return token ? [token.replace(/[),.!?:;*_~`]+$/, "")] : [];
+  });
+}
+
+function chatPullRequest(text: string) {
+  // The card uses the first supported PR in a Markdown destination or loose text, never
+  // in a link label or code. The generic hook still scans raw text, so raw and parsed
+  // PR-shaped URLs, including unsupported GitHub forms, both stay off that service.
+  const links = linkCandidates(text).flatMap(({ url, loose }) => loose ? urlTokens(url) : [url]);
+  const ref = links.map(url => githubPullRequest(url)).find(found => !!found);
+  const suppressGeneric = !!ref || [...urlTokens(text), ...links]
+    .some(url => !!githubPullRequest(url) || isGitHubPullRequestLink(url));
+  return { ref, suppressGeneric };
 }
 
 function linkOnly(ref: PullRequest): Snapshot {
@@ -42,7 +41,7 @@ function snapshotFor(ref: PullRequest, raw: ChatContent["linkPreview"]): Snapsho
 
 type Lookup = { url: string; controller: AbortController };
 export function useChatLinkPreview(text: string, hasMedia: boolean) {
-  const { ref, suppressGeneric } = chatPullRequest(text);
+  const { ref, suppressGeneric } = useMemo(() => chatPullRequest(text), [text]);
   const generic = useLinkPreview(suppressGeneric ? "" : text, hasMedia);
   const [selected, setSelected] = useState<{ url: string; value: Snapshot | null }>();
   const [loading, setLoading] = useState<string>();
