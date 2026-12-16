@@ -2,6 +2,11 @@ import {act} from "react";
 import {createRoot,type Root} from "react-dom/client";
 import {it,expect,vi,afterEach} from "vitest";
 import {firstLink,linkMetadata,StoredLinkPreview,useLinkPreview,LinkPreview} from "./LinkPreview";
+import {linkCandidates} from "./linkCandidates";
+vi.mock("./linkCandidates", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./linkCandidates")>();
+  return { ...actual, linkCandidates: vi.fn(actual.linkCandidates) };
+});
 vi.mock("../../api/services",()=>({useServices:()=>({resolved:{indexerUrl:"https://indexer.example"}})}));
 let root:Root|undefined,host:HTMLDivElement|undefined;
 afterEach(async()=>{if(root)await act(async()=>root!.unmount());host?.remove();vi.useRealTimers();vi.unstubAllGlobals();});
@@ -11,6 +16,31 @@ it("binds metadata to the first actual link and rejects unsafe URLs",()=>{
  expect(linkMetadata({...value,url:"javascript:alert(1)"},value.url)).toBeUndefined();
  expect(linkMetadata({...value,url:"https://other.example"},value.url)).toBeUndefined();
  expect(linkMetadata({...value,image:"javascript:alert(1)"},value.url)?.image).toBeUndefined();
+});
+it("skips link parsing for posts with missing metadata", async () => {
+  host = document.createElement("div");
+  root = createRoot(host);
+  const parser = vi.mocked(linkCandidates);
+  parser.mockClear();
+  const renderPosts = (label: string) =>
+    root!.render(
+      <>
+        {Array.from({ length: 20 }, (_, i) => (
+          <StoredLinkPreview key={`post-${i}`} text={`plain text post ${i} ${label}`} raw={undefined} />
+        ))}
+      </>
+    );
+  const before = parser.mock.calls.length;
+  await act(async () => renderPosts("first"));
+  const initial = parser.mock.calls.length - before;
+  await act(async () => renderPosts("second"));
+  const rerender = parser.mock.calls.length - before - initial;
+  expect({ initial, rerender }).toEqual({ initial: 0, rerender: 0 });
+  expect(host.querySelectorAll("a")).toHaveLength(0);
+  for (const raw of [null, "", "null"]) {
+    expect(linkMetadata(raw, value.url)).toBeUndefined();
+  }
+  expect(parser.mock.calls.length - before).toBe(0);
 });
 it("hides attached-media previews and closes a visible card",async()=>{
  host=document.createElement("div");document.body.append(host);root=createRoot(host);

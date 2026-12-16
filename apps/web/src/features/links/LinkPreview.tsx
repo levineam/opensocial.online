@@ -67,6 +67,7 @@ function bindMetadata(raw: unknown, candidates: LinkCandidate[]): LinkMetadata |
 }
 
 export function linkMetadata(raw: unknown, text: string): LinkMetadata | undefined {
+  if (raw === undefined || raw === null || raw === "" || raw === "null") return undefined;
   return bindMetadata(raw, linkCandidates(text));
 }
 
